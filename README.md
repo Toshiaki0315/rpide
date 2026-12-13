@@ -25,9 +25,10 @@ Arm GNU Toolchain は newlib を含む配布版が必要です（Homebrew の fo
 ## 開発
 
 ```bash
-pnpm install
-pnpm tauri dev
+make dev
 ```
+
+依存パッケージは、初回と更新があったときに自動でインストールされます。
 
 ## 使い方
 
@@ -43,8 +44,16 @@ USB シリアルを有効にしたファームウェアか MicroPython が動い
 pnpm build                                          # 型チェックとフロントエンドのビルド
 cargo clippy --manifest-path src-tauri/Cargo.toml   # Rust のチェック
 cargo test --manifest-path src-tauri/Cargo.toml     # Rust のテスト
-pnpm tauri build                                    # 配布用アプリの作成
 ```
+
+## アプリの作成
+
+```bash
+make app   # src-tauri/target/release/bundle/macos/rpide.app
+make dmg   # 上記に加えて src-tauri/target/release/bundle/dmg/ に .dmg を作成
+```
+
+Apple の開発者証明書による署名と公証には未対応です。ほかの Mac に配布すると、起動時に警告が出ます。
 
 ## 構成
 

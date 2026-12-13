@@ -9,8 +9,9 @@ Raspberry Pi Pico 向けのデスクトップ IDE。Tauri v2（Rust）+ React + 
 
 ```bash
 scripts/check-env.sh                                # 必要なツールの確認（不足があれば終了コード 1）
-pnpm install
-pnpm tauri dev                                      # 開発起動
+make dev                                            # 開発起動
+make app                                            # リリース版の .app を作成
+make dmg                                            # .app と .dmg を作成
 pnpm build                                          # 型チェックとフロントエンドのビルド
 cargo clippy --manifest-path src-tauri/Cargo.toml   # Rust のチェック
 cargo test --manifest-path src-tauri/Cargo.toml     # Rust のテスト（実機不要）
@@ -65,6 +66,7 @@ cargo test --manifest-path src-tauri/Cargo.toml     # Rust のテスト（実機
 - 秘密情報をコミットしてしまったら、履歴から消すだけでなく、必ず無効化して再発行する。
 - 外部コマンドは引数を配列で渡し、ユーザー入力をシェル文字列に連結しない。
 - `capabilities/` の権限は必要最小限にする。
+- 未対応: Apple の署名と公証。証明書や認証情報はリポジトリに置かない。
 - 未対応: `src-tauri/tauri.conf.json` の CSP が `null`（無効）。配布前に設定する。
 
 ## 言語
