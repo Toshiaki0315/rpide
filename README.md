@@ -29,11 +29,20 @@ pnpm install
 pnpm tauri dev
 ```
 
+## 使い方
+
+起動するとローカルシェルのタブが開きます。「＋ シェル」「＋ シリアル」でタブを追加できます。
+
+シリアルタブでは、ポートとボーレートを選んで「接続」を押します。
+「BOOTSELで再起動」は、1200bps で接続し直して Pico を書き込みモードにします。
+USB シリアルを有効にしたファームウェアか MicroPython が動いている必要があります。
+
 ## ビルドとチェック
 
 ```bash
 pnpm build                                          # 型チェックとフロントエンドのビルド
 cargo clippy --manifest-path src-tauri/Cargo.toml   # Rust のチェック
+cargo test --manifest-path src-tauri/Cargo.toml     # Rust のテスト
 pnpm tauri build                                    # 配布用アプリの作成
 ```
 

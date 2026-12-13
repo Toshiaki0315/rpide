@@ -1,0 +1,9 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  @apply overflow-hidden bg-neutral-900 text-sm text-neutral-200 select-none;
+}
