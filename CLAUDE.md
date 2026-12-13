@@ -1,0 +1,65 @@
+# rpide
+
+Raspberry Pi Pico 向けのデスクトップ IDE。Tauri v2（Rust）+ React + TypeScript 製で、macOS を対象とする。
+対象ボードは Pico / Pico W / Pico 2 / Pico 2 W、ファームウェアは C/C++（Pico SDK）と MicroPython の両方を扱う。
+
+このファイルは、方針・コマンド・構成が変わったら同じ変更の中で更新する。
+
+## コマンド
+
+```bash
+scripts/check-env.sh                                # 必要なツールの確認（不足があれば終了コード 1）
+pnpm install
+pnpm tauri dev                                      # 開発起動
+pnpm build                                          # 型チェックとフロントエンドのビルド
+cargo clippy --manifest-path src-tauri/Cargo.toml   # Rust のチェック
+```
+
+変更後は `pnpm build` と `cargo clippy` を通す。自動テストはまだない。
+
+## 構成
+
+- `src/` — フロントエンド（React, Tailwind CSS v4, xterm.js, Monaco Editor）
+- `src-tauri/src/` — バックエンド。Tauri コマンドは `lib.rs` の `generate_handler!` に登録する
+- `src-tauri/capabilities/` — フロントエンドに許可する Tauri の権限
+- `scripts/check-env.sh` — 開発に必要なツールの一覧と確認
+
+## 設計方針
+
+- Tauri は v2 系を使う。crates.io には v3 のアルファ版もあるため、バージョンを上げるときは注意する。
+- ローカルシェルは `portable-pty` で起動する。SSH は専用クレートを使わず、PTY 上で `ssh` を実行する（`~/.ssh/config` と SSH Agent をそのまま使うため）。
+- Git / GitHub の操作は `git` / `gh` コマンドを呼び出す。認証は `gh` に任せ、アプリではトークンを保持しない。
+- AI 連携は `claude -p --output-format stream-json` を起動し、出力を Tauri の `Channel` で画面に流す。
+- Pico の USB シリアルは DTR を有効にして接続する。1200bps で開閉すると BOOTSEL モードに入る。
+- ファームウェアのビルド先はボードごとに分ける（例: `build_pico2_w/`）。`PICO_BOARD` は `pico` / `pico_w` / `pico2` / `pico2_w`。
+
+## 開発ツールの管理
+
+- ツールを追加・削除したら、`scripts/check-env.sh` と README の表を同じコミットで更新する。
+- RISC-V 用コンパイラは任意で、現在は未導入。`check-env.sh` は導入されれば自動で検出する。
+  - Pico SDK が探す名前は `riscv32-pico-elf` / `riscv32-unknown-elf` / `riscv32-corev-elf` / `riscv-none-elf`。Homebrew の `riscv64-elf-gcc` は対象外。
+  - 置き場所は PATH の通った場所か `~/.pico-sdk/toolchain/<名前>/`。後者は SDK に `PICO_TOOLCHAIN_PATH` で渡す。
+  - 導入したら、バージョンと入手元をここに追記する。
+
+## 開発の進め方
+
+1. Phase 1: 統合コンソール（ローカルシェルと USB シリアルのタブ切り替え）— 未着手
+2. Phase 2: ターゲット切り替え、ビルド、書き込み、シリアル再接続
+3. Phase 3: Claude Code のチャットとワンクリックレビュー
+4. Phase 4: SDK・ライブラリ管理、GitHub 連携
+
+## セキュリティ
+
+GitHub で公開される可能性を前提にする。
+
+- 秘密情報（API キー、トークン、Wi-Fi のパスワード、署名鍵）をコード、設定、ログ、コミットメッセージに書かない。必要な設定項目は値を空にした `.env.example` で示す。
+- `.gitignore` を `git add -f` で迂回しない。コミット前に `git diff --cached` を確認する。
+- 秘密情報をコミットしてしまったら、履歴から消すだけでなく、必ず無効化して再発行する。
+- 外部コマンドは引数を配列で渡し、ユーザー入力をシェル文字列に連結しない。
+- `capabilities/` の権限は必要最小限にする。
+- 未対応: `src-tauri/tauri.conf.json` の CSP が `null`（無効）。配布前に設定する。
+
+## 言語
+
+- コード、コメント、コミットメッセージ、PR は英語で書く。
+- README とこのファイルは日本語で書く。

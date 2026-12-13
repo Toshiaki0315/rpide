@@ -1,0 +1,78 @@
+# ---- Secrets: never commit ----
+
+# Environment files (commit only the example, without real values)
+.env
+.env.*
+!.env.example
+
+# Private keys and certificates, including Apple code signing
+# and Tauri updater signing keys
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+*.keychain
+*.keychain-db
+*.jks
+*.keystore
+id_rsa*
+id_ecdsa*
+id_ed25519*
+
+# Credentials and tokens
+.npmrc
+.netrc
+.git-credentials
+credentials.json
+service-account*.json
+src-tauri/.cargo/credentials*
+
+# Wi-Fi and API credentials used by Pico W firmware
+secrets.h
+secrets.py
+wifi_credentials.*
+wifi_config.*
+
+# Personal Claude Code settings (may contain tokens or local paths)
+.claude/settings.local.json
+CLAUDE.local.md
+
+# ---- Dependencies and build output ----
+
+node_modules/
+/dist/
+/dist-ssr/
+*.local
+*.tsbuildinfo
+/src-tauri/target/
+/src-tauri/gen/schemas/
+
+# Firmware artifacts
+/build/
+/build_*/
+*.uf2
+*.elf
+
+# ---- Logs, crash dumps and local data ----
+
+# Serial and build logs can contain credentials
+*.log
+logs/
+*.dmp
+core.[0-9]*
+*.sqlite
+*.sqlite3
+
+# ---- Editors and OS ----
+
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+*.sw?
+*~
