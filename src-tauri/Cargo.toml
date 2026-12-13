@@ -25,6 +25,7 @@ tokio = { version = "1.54.2", features = ["full"] }
 portable-pty = "0.9.0"
 serialport = "4.10.1"
 notify = "9.0.0"
+anyhow = "1.0.105"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

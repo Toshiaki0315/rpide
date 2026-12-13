@@ -13,14 +13,17 @@ pnpm install
 pnpm tauri dev                                      # 開発起動
 pnpm build                                          # 型チェックとフロントエンドのビルド
 cargo clippy --manifest-path src-tauri/Cargo.toml   # Rust のチェック
+cargo test --manifest-path src-tauri/Cargo.toml     # Rust のテスト（実機不要）
 ```
 
-変更後は `pnpm build` と `cargo clippy` を通す。自動テストはまだない。
+変更後は `pnpm build`、`cargo clippy`、`cargo test` を通す。フロントエンドの自動テストはまだない。
 
 ## 構成
 
 - `src/` — フロントエンド（React, Tailwind CSS v4, xterm.js, Monaco Editor）
+  - `src/console/` — 統合コンソール。`session.ts` がバックエンドとの通信をまとめ、`TerminalView.tsx` が表示を担当する
 - `src-tauri/src/` — バックエンド。Tauri コマンドは `lib.rs` の `generate_handler!` に登録する
+  - `session.rs` — タブ 1 つ分の入出力。接続先の種類によらず共通で、`shell.rs` と `serial.rs` が接続先を開く
 - `src-tauri/capabilities/` — フロントエンドに許可する Tauri の権限
 - `scripts/check-env.sh` — 開発に必要なツールの一覧と確認
 
@@ -28,6 +31,7 @@ cargo clippy --manifest-path src-tauri/Cargo.toml   # Rust のチェック
 
 - Tauri は v2 系を使う。crates.io には v3 のアルファ版もあるため、バージョンを上げるときは注意する。
 - ローカルシェルは `portable-pty` で起動する。SSH は専用クレートを使わず、PTY 上で `ssh` を実行する（`~/.ssh/config` と SSH Agent をそのまま使うため）。
+- コンソールの出力は `Channel` で生のバイト列として送り、終了だけを JSON で通知する。画面側は描画した分を `session_acknowledge` で返し、未描画が 512 KB を超えると読み取りを止める（大量出力で固まるのを防ぐため）。
 - Git / GitHub の操作は `git` / `gh` コマンドを呼び出す。認証は `gh` に任せ、アプリではトークンを保持しない。
 - AI 連携は `claude -p --output-format stream-json` を起動し、出力を Tauri の `Channel` で画面に流す。
 - Pico の USB シリアルは DTR を有効にして接続する。1200bps で開閉すると BOOTSEL モードに入る。
@@ -43,7 +47,7 @@ cargo clippy --manifest-path src-tauri/Cargo.toml   # Rust のチェック
 
 ## 開発の進め方
 
-1. Phase 1: 統合コンソール（ローカルシェルと USB シリアルのタブ切り替え）— 未着手
+1. Phase 1: 統合コンソール（ローカルシェルと USB シリアルのタブ切り替え）— 実装済み。Pico 実機でのシリアル通信と BOOTSEL 移行は未確認
 2. Phase 2: ターゲット切り替え、ビルド、書き込み、シリアル再接続
 3. Phase 3: Claude Code のチャットとワンクリックレビュー
 4. Phase 4: SDK・ライブラリ管理、GitHub 連携
