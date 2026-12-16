@@ -4,7 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import type { Closed, OpenSession, Session } from "./session";
+import type { Closed, OpenSession, Session, SessionEnd } from "./session";
 
 interface Props {
   /** Whether the tab is shown. Hidden terminals keep receiving output. */
@@ -13,7 +13,7 @@ interface Props {
   open: OpenSession | null;
   /** Moves to the line start on LF. Breaks full-screen programs in shells. */
   convertEol?: boolean;
-  onClosed?: () => void;
+  onClosed?: (end: SessionEnd) => void;
 }
 
 function describe({ exitCode, error }: Closed): string {
@@ -34,7 +34,7 @@ export function TerminalView({
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [terminal, setTerminal] = useState<Terminal | null>(null);
-  const notifyClosed = useEffectEvent(() => onClosed?.());
+  const notifyClosed = useEffectEvent((end: SessionEnd) => onClosed?.(end));
 
   useEffect(() => {
     const element = container.current!;
@@ -84,7 +84,7 @@ export function TerminalView({
         onClosed: (closed) => {
           if (disposed) return;
           printNotice(terminal, describe(closed));
-          notifyClosed();
+          notifyClosed({ ...closed, opened: true });
         },
       },
     ).then(
@@ -99,8 +99,8 @@ export function TerminalView({
       },
       (error) => {
         if (disposed) return;
-        printNotice(terminal, `接続できませんでした: ${error}`);
-        notifyClosed();
+        printNotice(terminal, `開始できませんでした: ${error}`);
+        notifyClosed({ exitCode: null, error: String(error), opened: false });
       },
     );
 

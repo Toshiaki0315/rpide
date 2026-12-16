@@ -25,7 +25,7 @@ const MAX_PENDING_BYTES: usize = 512 * 1024;
 /// Output is sent as raw bytes, followed by one JSON-encoded [`Closed`].
 pub type Output = Channel<InvokeResponseBody>;
 
-/// Sent when a session ends on its own, not when the user closes it.
+/// Sent when a session ends, unless its tab closed it.
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Closed {
@@ -44,6 +44,7 @@ struct Flow {
 struct FlowState {
     pending: usize,
     closed: bool,
+    interrupted: bool,
 }
 
 impl Flow {
@@ -71,6 +72,16 @@ impl Flow {
     fn close(&self) {
         self.state.lock().unwrap().closed = true;
         self.changed.notify_all();
+    }
+
+    /// Closes the session, but still tells the tab about it.
+    fn interrupt(&self) {
+        self.state.lock().unwrap().interrupted = true;
+        self.close();
+    }
+
+    fn is_interrupted(&self) -> bool {
+        self.state.lock().unwrap().interrupted
     }
 
     fn is_closed(&self) -> bool {
@@ -138,13 +149,16 @@ impl Sessions {
         let reader_flow = flow.clone();
         let reader = thread::spawn(move || {
             let error = forward_output(reader, &output, &reader_flow);
-            let closed_by_user = reader_flow.is_closed();
+            let closed_by_app = reader_flow.is_closed();
             reader_flow.close();
             let closed = on_end(error);
-            if closed_by_user {
+            if closed_by_app {
                 // The session is being dropped, which also stops the writer.
                 let _ = writer_thread.join();
-            } else if let Ok(json) = serde_json::to_string(&closed) {
+            }
+            if (!closed_by_app || reader_flow.is_interrupted())
+                && let Ok(json) = serde_json::to_string(&closed)
+            {
                 let _ = output.send(InvokeResponseBody::Json(json));
             }
         });
@@ -186,25 +200,27 @@ impl Sessions {
         }
     }
 
-    pub fn close_serial(&self, path: &str) {
-        self.close_where(|source| matches!(source, Source::Serial { path: p } if p == path));
+    /// Releases a serial port that a tab is using, so that it can be reopened.
+    pub fn interrupt_serial(&self, path: &str) {
+        let sessions =
+            self.take_where(|source| matches!(source, Source::Serial { path: p } if p == path));
+        for session in sessions {
+            session.flow.interrupt();
+            session.close();
+        }
     }
 
     pub fn close_all(&self) {
-        self.close_where(|_| true);
+        self.take_where(|_| true)
+            .into_iter()
+            .for_each(Session::close);
     }
 
-    fn close_where(&self, matches: impl Fn(&Source) -> bool) {
-        let sessions: Vec<Session> = {
-            let mut open = self.open.lock().unwrap();
-            let ids: Vec<u32> = open
-                .iter()
-                .filter(|(_, s)| matches(&s.source))
-                .map(|(id, _)| *id)
-                .collect();
-            ids.iter().filter_map(|id| open.remove(id)).collect()
-        };
-        sessions.into_iter().for_each(Session::close);
+    fn take_where(&self, matches: impl Fn(&Source) -> bool) -> Vec<Session> {
+        let mut open = self.open.lock().unwrap();
+        open.extract_if(|_, session| matches(&session.source))
+            .map(|(_, session)| session)
+            .collect()
     }
 }
 

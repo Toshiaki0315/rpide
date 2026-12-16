@@ -17,6 +17,11 @@ export interface Closed {
   error: string | null;
 }
 
+/** How a session ended. `opened` is false if it could not be started. */
+export interface SessionEnd extends Closed {
+  opened: boolean;
+}
+
 export interface SessionEvents {
   /** Call `done` once the data is rendered, so that more can be sent. */
   onData(data: Uint8Array, done: () => void): void;
@@ -40,7 +45,7 @@ const ACKNOWLEDGE_STEP = 64 * 1024;
 /** A serial port can only be reopened after its previous session is closed. */
 let closing: Promise<unknown> = Promise.resolve();
 
-async function openSession(
+export async function openSession(
   command: string,
   args: Record<string, unknown>,
   events: SessionEvents,
@@ -106,8 +111,22 @@ export const openSerial =
   (_size, events) =>
     openSession("serial_open", { path, baudRate }, events);
 
+/** For ports that have just appeared, which may not be ready at once. */
+export const withRetries =
+  (open: OpenSession, attempts = 4, delayMs = 500): OpenSession =>
+  async (size, events) => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await open(size, events);
+      } catch (error) {
+        if (attempt === attempts) throw error;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+  };
+
 export const listSerialPorts = () => invoke<PortInfo[]>("serial_list_ports");
 
-/** Also closes the session that is using the port. */
+/** Also ends the session that is using the port, and notifies its tab. */
 export const resetToBootsel = (path: string) =>
   invoke<void>("serial_reset_to_bootsel", { path });

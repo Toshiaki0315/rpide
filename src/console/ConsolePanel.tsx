@@ -1,10 +1,10 @@
-import { useState } from "react";
-import { SquareTerminal, Usb, X } from "lucide-react";
+import type { Dispatch, SetStateAction } from "react";
+import { Hammer, SquareTerminal, Usb, X } from "lucide-react";
 import { SerialTab } from "./SerialTab";
-import { openShell } from "./session";
+import { openShell, type OpenSession, type SessionEnd } from "./session";
 import { TerminalView } from "./TerminalView";
 
-type TabKind = "shell" | "serial";
+type TabKind = "build" | "shell" | "serial";
 
 interface Tab {
   id: number;
@@ -12,18 +12,28 @@ interface Tab {
   title: string;
 }
 
-interface State {
+export interface ConsoleTabs {
   tabs: Tab[];
-  activeId: number | null;
+  activeId: number;
   nextId: number;
 }
 
+interface Props {
+  state: ConsoleTabs;
+  setState: Dispatch<SetStateAction<ConsoleTabs>>;
+  build: {
+    open: OpenSession | null;
+    onClosed: (end: SessionEnd) => void;
+  };
+}
+
 const KINDS = {
+  build: { label: "ビルド", Icon: Hammer },
   shell: { label: "シェル", Icon: SquareTerminal },
   serial: { label: "シリアル", Icon: Usb },
 };
 
-function addTab({ tabs, nextId }: State, kind: TabKind): State {
+function addTab({ tabs, nextId }: ConsoleTabs, kind: TabKind): ConsoleTabs {
   const label = KINDS[kind].label;
   const titles = tabs.map((tab) => tab.title);
   let number = 1;
@@ -35,21 +45,31 @@ function addTab({ tabs, nextId }: State, kind: TabKind): State {
   };
 }
 
-function closeTab(state: State, id: number): State {
+function closeTab(state: ConsoleTabs, id: number): ConsoleTabs {
   const index = state.tabs.findIndex((tab) => tab.id === id);
   const tabs = state.tabs.filter((tab) => tab.id !== id);
   const neighbor = tabs[Math.min(index, tabs.length - 1)];
   return {
     ...state,
     tabs,
-    activeId: state.activeId === id ? (neighbor?.id ?? null) : state.activeId,
+    activeId: state.activeId === id ? neighbor.id : state.activeId,
   };
 }
 
-const initialState = addTab({ tabs: [], activeId: null, nextId: 1 }, "shell");
+/** There is always exactly one build tab, which cannot be closed. */
+const BUILD_TAB: Tab = { id: 0, kind: "build", title: KINDS.build.label };
 
-export function ConsolePanel() {
-  const [state, setState] = useState(initialState);
+export const initialTabs = addTab(
+  { tabs: [BUILD_TAB], activeId: BUILD_TAB.id, nextId: 1 },
+  "shell",
+);
+
+export const showBuildTab = (state: ConsoleTabs): ConsoleTabs => ({
+  ...state,
+  activeId: BUILD_TAB.id,
+});
+
+export function ConsolePanel({ state, setState, build }: Props) {
   const { tabs, activeId } = state;
 
   return (
@@ -70,20 +90,22 @@ export function ConsolePanel() {
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  className="flex items-center gap-1.5 py-2 pl-3"
+                  className="flex items-center gap-1.5 px-3 py-2"
                   onClick={() => setState((s) => ({ ...s, activeId: id }))}
                 >
                   <Icon size={14} />
                   {title}
                 </button>
-                <button
-                  type="button"
-                  aria-label={`${title}を閉じる`}
-                  className="mx-1.5 rounded p-0.5 hover:bg-neutral-700"
-                  onClick={() => setState((s) => closeTab(s, id))}
-                >
-                  <X size={12} />
-                </button>
+                {kind !== "build" && (
+                  <button
+                    type="button"
+                    aria-label={`${title}を閉じる`}
+                    className="-ml-1.5 mr-1.5 rounded p-0.5 hover:bg-neutral-700"
+                    onClick={() => setState((s) => closeTab(s, id))}
+                  >
+                    <X size={12} />
+                  </button>
+                )}
               </div>
             );
           })}
@@ -112,7 +134,11 @@ export function ConsolePanel() {
                 <SerialTab active={active} />
               ) : (
                 <div className="h-full p-1">
-                  <TerminalView active={active} open={openShell} />
+                  {kind === "build" ? (
+                    <TerminalView active={active} {...build} />
+                  ) : (
+                    <TerminalView active={active} open={openShell} />
+                  )}
                 </div>
               )}
             </div>

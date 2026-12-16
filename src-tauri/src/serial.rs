@@ -9,6 +9,8 @@ use tauri::State;
 use crate::session::{Closed, Output, Sessions, Source};
 
 const RASPBERRY_PI_VENDOR_ID: u16 = 0x2e8a;
+/// Shares the vendor ID, but forwards the serial port of another board.
+const DEBUG_PROBE_PRODUCT_ID: u16 = 0x000c;
 
 /// How often blocked reads and writes check whether the session was closed.
 const TIMEOUT: Duration = Duration::from_millis(100);
@@ -35,7 +37,7 @@ pub fn serial_list_ports() -> Result<Vec<PortInfo>, String> {
             SerialPortType::UsbPort(usb) => Some(PortInfo {
                 path: port.port_name,
                 product: usb.product,
-                is_pico: usb.vid == RASPBERRY_PI_VENDOR_ID,
+                is_pico: usb.vid == RASPBERRY_PI_VENDOR_ID && usb.pid != DEBUG_PROBE_PRODUCT_ID,
             }),
             _ => None,
         })
@@ -82,7 +84,7 @@ fn start(
 
 #[tauri::command(async)]
 pub fn serial_reset_to_bootsel(sessions: State<'_, Sessions>, path: String) -> Result<(), String> {
-    sessions.close_serial(&path);
+    sessions.interrupt_serial(&path);
     let mut port = serialport::new(&path, BOOTSEL_BAUD_RATE)
         .timeout(TIMEOUT)
         .open()
@@ -132,8 +134,16 @@ mod tests {
         device.read_exact(&mut received).unwrap();
         assert_eq!(&received, b"help()\r");
 
-        sessions.close_serial("pair");
+        sessions.close(id);
         assert!(messages.recv_timeout(Duration::from_secs(1)).is_err());
+    }
+
+    #[test]
+    fn reports_interruption() {
+        let sessions = Sessions::default();
+        let (_device, _id, messages) = open_pair(&sessions);
+        sessions.interrupt_serial("pair");
+        assert_eq!(wait_closed(&messages), r#"{"exitCode":null,"error":null}"#);
     }
 
     #[test]
