@@ -1,4 +1,6 @@
-//! Local login shells running in a pseudo terminal.
+//! Shells and commands running in a pseudo terminal.
+
+use std::ffi::OsStr;
 
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use tauri::State;
@@ -20,6 +22,22 @@ fn login_shell() -> CommandBuilder {
     command
 }
 
+/// Runs a fixed script with the environment of the user's shell. Apps started
+/// from Finder otherwise lack PATH entries and variables such as PICO_SDK_PATH.
+///
+/// Values must be passed as arguments, never by inserting them into the script.
+pub fn script<'a>(script: &str, args: impl IntoIterator<Item = &'a OsStr>) -> CommandBuilder {
+    let shell = std::env::var("SHELL")
+        .ok()
+        // The scripts do not work in shells with another syntax, such as fish.
+        .filter(|shell| shell.ends_with("/zsh") || shell.ends_with("/bash"))
+        .unwrap_or_else(|| "/bin/zsh".into());
+    let mut command = terminal_command(&shell);
+    command.args(["-l", "-i", "-c", script, "rpide"]);
+    command.args(args);
+    command
+}
+
 fn terminal_command(program: &str) -> CommandBuilder {
     let mut command = CommandBuilder::new(program);
     if let Some(home) = std::env::var_os("HOME") {
@@ -37,7 +55,7 @@ fn terminal_command(program: &str) -> CommandBuilder {
     command
 }
 
-fn open(
+pub fn open(
     sessions: &Sessions,
     command: CommandBuilder,
     size: PtySize,

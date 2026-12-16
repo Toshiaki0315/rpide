@@ -15,6 +15,7 @@ make dmg                                            # .app と .dmg を作成
 pnpm build                                          # 型チェックとフロントエンドのビルド
 cargo clippy --manifest-path src-tauri/Cargo.toml   # Rust のチェック
 cargo test --manifest-path src-tauri/Cargo.toml     # Rust のテスト（実機不要）
+cargo test --manifest-path src-tauri/Cargo.toml -- --ignored   # 全ボードの実ビルド（Pico SDK が必要）
 ```
 
 変更後は `pnpm build`、`cargo clippy`、`cargo test` を通す。フロントエンドの自動テストはまだない。
@@ -23,8 +24,10 @@ cargo test --manifest-path src-tauri/Cargo.toml     # Rust のテスト（実機
 
 - `src/` — フロントエンド（React, Tailwind CSS v4, xterm.js, Monaco Editor）
   - `src/console/` — 統合コンソール。`session.ts` がバックエンドとの通信をまとめ、`TerminalView.tsx` が表示を担当する
+  - `src/project/` — プロジェクトとボードの選択、ビルドと書き込みの進行（`useBuild.ts`）
 - `src-tauri/src/` — バックエンド。Tauri コマンドは `lib.rs` の `generate_handler!` に登録する
   - `session.rs` — タブ 1 つ分の入出力。接続先の種類によらず共通で、`shell.rs` と `serial.rs` が接続先を開く
+  - `project.rs` — プロジェクトの設定と UF2 の一覧。`firmware.rs` — ビルドと書き込みのコマンド
 - `src-tauri/capabilities/` — フロントエンドに許可する Tauri の権限
 - `scripts/check-env.sh` — 開発に必要なツールの一覧と確認
 
@@ -36,6 +39,10 @@ cargo test --manifest-path src-tauri/Cargo.toml     # Rust のテスト（実機
 - Git / GitHub の操作は `git` / `gh` コマンドを呼び出す。認証は `gh` に任せ、アプリではトークンを保持しない。
 - AI 連携は `claude -p --output-format stream-json` を起動し、出力を Tauri の `Channel` で画面に流す。
 - Pico の USB シリアルは DTR を有効にして接続する。1200bps で開閉すると BOOTSEL モードに入る。
+- ビルドと書き込みは `shell::script` で実行する。Finder から起動したアプリには PATH や `PICO_SDK_PATH` がないため、ユーザーのログインシェルを経由する。スクリプトは固定とし、パスなどの値は必ず引数で渡す。
+- 書き込みは、1200bps で BOOTSEL モードにしてから `picotool load` を使う。Pico SDK と MicroPython の両方で動くため、`picotool -f` は使わない。
+- シリアルは、使用中のポートが消えたら戻るまで待って再接続する。書き込みもこの仕組みに任せている。
+- 選んだボードは、開いたプロジェクトの `.rpide.json` に保存する。なければ `CMakeLists.txt` の `set(PICO_BOARD ...)` を使う。
 - ファームウェアのビルド先はボードごとに分ける（例: `build_pico2_w/`）。`PICO_BOARD` は `pico` / `pico_w` / `pico2` / `pico2_w`。
 
 ## 開発ツールの管理
@@ -49,7 +56,7 @@ cargo test --manifest-path src-tauri/Cargo.toml     # Rust のテスト（実機
 ## 開発の進め方
 
 1. Phase 1: 統合コンソール（ローカルシェルと USB シリアルのタブ切り替え）— 実装済み。Pico 実機でのシリアル通信と BOOTSEL 移行は未確認
-2. Phase 2: ターゲット切り替え、ビルド、書き込み、シリアル再接続
+2. Phase 2: ターゲット切り替え、ビルド、書き込み、シリアル再接続 — C/C++ は実装済み。実機での書き込みと再接続は未確認。MicroPython の転送（`mpremote`）は未着手
 3. Phase 3: Claude Code のチャットとワンクリックレビュー
 4. Phase 4: SDK・ライブラリ管理、GitHub 連携
 

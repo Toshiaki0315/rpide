@@ -6,19 +6,33 @@ import {
   resetToBootsel,
   type OpenSession,
   type PortInfo,
+  type SessionEnd,
+  withRetries,
 } from "./session";
+import { controlClass } from "../ui";
 import { TerminalView } from "./TerminalView";
 
 const BAUD_RATES = [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
 const DEFAULT_BAUD_RATE = 115200;
 const PORT_POLL_INTERVAL_MS = 1500;
-
-const controlClass =
-  "flex items-center gap-1.5 rounded border border-neutral-700 bg-neutral-800 px-2 py-1 enabled:hover:bg-neutral-700 disabled:opacity-50";
+const RECONNECT_POLL_INTERVAL_MS = 500;
+/**
+ * A board that was asked to reboot keeps its port for a moment. Reconnecting
+ * right away would get in the way of the reboot.
+ */
+const RECONNECT_DELAY_MS = 2000;
 
 function describePort({ path, product }: PortInfo): string {
   const name = path.replace("/dev/cu.", "");
   return product ? `${name}（${product}）` : name;
+}
+
+/** The port name can change when a board runs different firmware. */
+function findAgain(lost: PortInfo, ports: PortInfo[]): PortInfo | undefined {
+  const samePath = ports.find((port) => port.path === lost.path);
+  if (samePath || !lost.isPico) return samePath;
+  const picos = ports.filter((port) => port.isPico);
+  return picos.length === 1 ? picos[0] : undefined;
 }
 
 export function SerialTab({ active }: { active: boolean }) {
@@ -26,6 +40,8 @@ export function SerialTab({ active }: { active: boolean }) {
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [baudRate, setBaudRate] = useState(DEFAULT_BAUD_RATE);
   const [open, setOpen] = useState<OpenSession | null>(null);
+  /** The port to reconnect to once it is back. */
+  const [lostPort, setLostPort] = useState<PortInfo | null>(null);
   const [resetting, setResetting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -34,30 +50,53 @@ export function SerialTab({ active }: { active: boolean }) {
   const port = ports.find((p) => p.path === selectedPath) ?? ports[0];
 
   useEffect(() => {
-    if (!active || connected) return;
+    if (connected || (!active && !lostPort)) return;
     let stopped = false;
     let timer: number | undefined;
     const poll = async () => {
       try {
         const found = await listSerialPorts();
-        if (!stopped) setPorts(found);
+        if (stopped) return;
+        setPorts(found);
+        const port = lostPort && findAgain(lostPort, found);
+        if (port) {
+          setLostPort(null);
+          setSelectedPath(port.path);
+          setOpen(() => withRetries(openSerial(port.path, baudRate)));
+          return;
+        }
       } catch (error) {
         if (!stopped) setMessage(`ポートを取得できませんでした: ${error}`);
       }
-      if (!stopped) timer = window.setTimeout(poll, PORT_POLL_INTERVAL_MS);
+      if (!stopped) {
+        timer = window.setTimeout(
+          poll,
+          lostPort ? RECONNECT_POLL_INTERVAL_MS : PORT_POLL_INTERVAL_MS,
+        );
+      }
     };
-    void poll();
+    timer = window.setTimeout(poll, lostPort ? RECONNECT_DELAY_MS : 0);
     return () => {
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [active, connected]);
+  }, [active, connected, lostPort, baudRate]);
 
   const connect = () => {
     setMessage(null);
     setSelectedPath(port.path);
     // Wrapped in a function, because setState calls functions it is given.
     setOpen(() => openSerial(port.path, baudRate));
+  };
+
+  const disconnect = () => {
+    setOpen(null);
+    setLostPort(null);
+  };
+
+  const onClosed = ({ opened }: SessionEnd) => {
+    setOpen(null);
+    if (opened) setLostPort(port);
   };
 
   const reset = async () => {
@@ -69,7 +108,6 @@ export function SerialTab({ active }: { active: boolean }) {
     } catch (error) {
       setMessage(`再起動を要求できませんでした: ${error}`);
     } finally {
-      setOpen(null);
       setResetting(false);
     }
   };
@@ -80,7 +118,7 @@ export function SerialTab({ active }: { active: boolean }) {
         <select
           aria-label="シリアルポート"
           className={controlClass}
-          disabled={connected || !port}
+          disabled={connected || lostPort !== null || !port}
           value={port?.path ?? ""}
           onChange={(e) => setSelectedPath(e.target.value)}
         >
@@ -97,7 +135,7 @@ export function SerialTab({ active }: { active: boolean }) {
         <select
           aria-label="ボーレート"
           className={controlClass}
-          disabled={connected}
+          disabled={connected || lostPort !== null}
           value={baudRate}
           onChange={(e) => setBaudRate(Number(e.target.value))}
         >
@@ -105,15 +143,15 @@ export function SerialTab({ active }: { active: boolean }) {
             <option key={rate}>{rate}</option>
           ))}
         </select>
-        {connected ? (
+        {connected || lostPort ? (
           <button
             type="button"
             className={controlClass}
             disabled={resetting}
-            onClick={() => setOpen(null)}
+            onClick={disconnect}
           >
             <Unplug size={14} />
-            切断
+            {connected ? "切断" : "再接続をやめる"}
           </button>
         ) : (
           <button
@@ -137,7 +175,7 @@ export function SerialTab({ active }: { active: boolean }) {
           BOOTSELで再起動
         </button>
         <span role="status" className="text-neutral-400">
-          {message}
+          {lostPort ? "ポートが戻ったら再接続します…" : message}
         </span>
       </div>
       <div className="min-h-0 flex-1 p-1">
@@ -146,7 +184,7 @@ export function SerialTab({ active }: { active: boolean }) {
           open={open}
           // Firmware often ends lines with LF only.
           convertEol
-          onClosed={() => setOpen(null)}
+          onClosed={onClosed}
         />
       </div>
     </div>

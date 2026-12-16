@@ -1,3 +1,5 @@
+mod firmware;
+mod project;
 mod serial;
 mod session;
 mod shell;
@@ -33,6 +35,7 @@ fn session_close(sessions: State<'_, Sessions>, id: u32) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Sessions::default())
         .on_page_load(|webview, payload| {
@@ -50,6 +53,11 @@ pub fn run() {
             serial::serial_list_ports,
             serial::serial_open,
             serial::serial_reset_to_bootsel,
+            project::project_open,
+            project::project_set_board,
+            project::firmware_list,
+            firmware::build_open,
+            firmware::flash_open,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
